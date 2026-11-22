@@ -41,11 +41,16 @@ export const PricingSidebar: React.FC<PricingSidebarProps> = ({
 }) => {
   const costRows: [string, number][] = [
     ['Accommodation & Meals Total', breakdown.accom],
-    ['Vehicle Cost', breakdown.veh],
-    ['Fuel Cost', breakdown.fuel],
+    ...(breakdown.activeTransportMode === 'per_km'
+      ? ([['Vehicle Cost (Per Kilometer)', breakdown.kmCost || 0]] as [string, number][])
+      : ([
+          ['Vehicle Cost', breakdown.veh],
+          ['Fuel Cost', breakdown.fuel]
+        ] as [string, number][])),
     ['Driver Charge', breakdown.drv],
+    ['Driver Room (LKR)', breakdown.driverRoom || 0],
     ['Guide Daily Fee Total', breakdown.guide],
-    ['Guide or Driver Room (LKR)', breakdown.crew],
+    ['Guide Room (LKR)', breakdown.crew],
     ['Toll + Parking Charges', breakdown.toll],
     ['Entrance Tickets & Extras', breakdown.oth]
   ];

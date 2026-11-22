@@ -1,12 +1,21 @@
 import React from 'react';
 import {
   FileText,
+  Image as ImageIcon,
   RefreshCw,
+  RotateCcw,
   Route,
   Save,
+  Upload,
   X
 } from 'lucide-react';
-import { CustomerDetails, ItineraryData, NightConfig, PaxDetails } from '../types';
+import { CustomerDetails, ItineraryData, ItineraryDay, NightConfig, PaxDetails } from '../types';
+import {
+  compressUploadedDayPhoto,
+  DESTINATION_PHOTO_PRESETS,
+  matchPresetForDay,
+  resolveDayPhotoUrl
+} from '../utils/itineraryImages';
 
 interface ItineraryModalProps {
   isOpen: boolean;
@@ -26,7 +35,6 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   itinerary,
   customer,
   pax,
-  nights,
   onClose,
   onItineraryChange,
   onRefreshOvernightStays,
@@ -46,10 +54,20 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
     return d0.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   };
 
-  const handleDayUpdate = (index: number, fields: { title?: string; acts?: string; stay?: string; auto?: boolean }) => {
+  const handleDayUpdate = (index: number, fields: Partial<ItineraryDay>) => {
     const updatedDays = [...itinerary.days];
     updatedDays[index] = { ...updatedDays[index], ...fields };
     onItineraryChange({ ...itinerary, days: updatedDays });
+  };
+
+  const handleDayPhotoUpload = async (index: number, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressUploadedDayPhoto(file);
+      handleDayUpdate(index, { photoUrl: dataUrl });
+    } catch (err) {
+      console.warn('Could not process uploaded day photo:', err);
+    }
   };
 
   return (
@@ -70,7 +88,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={onRefreshOvernightStays}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
               title="Refresh overnight hotels from accommodation cards"
             >
               <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
@@ -79,7 +97,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
 
             <button
               onClick={onSaveWithQuotation}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save with Quotation</span>
@@ -87,7 +105,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
 
             <button
               onClick={onExportItineraryPDF}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-700 hover:bg-sky-600 text-white transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-700 hover:bg-sky-600 text-white transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export Itinerary PDF</span>
@@ -95,7 +113,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
 
             <button
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+              className="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -119,7 +137,9 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 block">Country / Nationality</span>
-                <span className="font-medium text-slate-200">{customer.custCountry || 'N/A'}</span>
+                <span className="font-medium text-slate-200">
+                  {[customer.custCountry, customer.custNationality].filter(Boolean).join(' / ') || 'N/A'}
+                </span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 block">Contact</span>
@@ -140,7 +160,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed">
-            Tour dates automatically calculate from the <b>Travel Arrival Date</b> and number of days. Overnight hotels reflect the <b>Accommodation &amp; Overnight Dates</b> cards. Start an activity line with a time like <code className="text-amber-300 font-mono">04:30 AM:</code> or with <code className="text-amber-300 font-mono">Optional Activity:</code> to automatically bold that segment in the exported PDF.
+            Tour dates automatically calculate from the <b>Travel Arrival Date</b> and number of days. Location photos are <b>auto-matched</b> from Sri Lanka destination photos by default, and you can choose another preset or upload your own photo on any day below.
           </p>
 
           {/* Greeting */}
@@ -161,66 +181,150 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
             {itinerary.days.map((day, idx) => {
               const dateStr = getDayDateStr(idx + 1);
               const isLastDay = idx === itinerary.days.length - 1;
+              const matchedPreset = matchPresetForDay(day, idx, itinerary.days.length);
+              const activePhotoSrc = resolveDayPhotoUrl(day, idx, itinerary.days.length);
+              const isCustomUpload = Boolean(day.photoUrl);
 
               return (
                 <div
                   key={idx}
                   className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3"
                 >
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
-                    <span className="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-xs">
-                      {idx + 1}
-                    </span>
-                    <span>DAY {idx + 1}</span>
-                    {dateStr && (
-                      <span className="text-slate-400 font-normal">
-                        - {dateStr.toUpperCase()}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+                      <span className="w-6 h-6 rounded-full bg-sky-700 text-white flex items-center justify-center font-bold text-xs">
+                        {idx + 1}
                       </span>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                      Day Title (e.g. ARRIVAL IN SRI LANKA - COLOMBO CITY TOUR)
-                    </label>
-                    <input
-                      type="text"
-                      value={day.title}
-                      onChange={e => handleDayUpdate(idx, { title: e.target.value })}
-                      placeholder="e.g. ARRIVAL IN SRI LANKA - AIRPORT PICKUP & DAMBULLA"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                      Activities for this day (One per line)
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={day.acts}
-                      onChange={e => handleDayUpdate(idx, { acts: e.target.value })}
-                      placeholder="08:00 AM: Breakfast at the hotel&#10;09:30 AM: Guided tour of Sigiriya Lion Rock fortress&#10;Optional Activity: Ayurvedic Spa & Massage treatment in evening"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-mono leading-relaxed"
-                    />
-                  </div>
-
-                  {!isLastDay && (
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Overnight Stay Hotel &amp; Location
-                      </label>
-                      <input
-                        type="text"
-                        value={day.stay}
-                        onChange={e =>
-                          handleDayUpdate(idx, { stay: e.target.value, auto: false })
-                        }
-                        placeholder="e.g. Heritance Kandalama, Dambulla"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
-                      />
+                      <span>DAY {String(idx + 1).padStart(2, '0')}</span>
+                      {dateStr && (
+                        <span className="text-slate-400 font-normal">
+                          - {dateStr.toUpperCase()}
+                        </span>
+                      )}
                     </div>
-                  )}
+
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                      {isCustomUpload
+                        ? 'Custom Uploaded Photo'
+                        : day.photoPresetId
+                        ? `Preset: ${matchedPreset.label}`
+                        : `Auto Photo: ${matchedPreset.label}`}
+                    </span>
+                  </div>
+
+                  {/* Location Photo + Day Title Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-[168px_1fr] gap-3.5 items-start">
+                    {/* Photo Preview & Upload/Preset Controls */}
+                    <div className="space-y-2">
+                      <div className="relative rounded-lg overflow-hidden border border-slate-700/80 bg-slate-900 aspect-[4/3]">
+                        <img
+                          src={activePhotoSrc}
+                          alt={`Day ${idx + 1} location`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <label className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer">
+                            <Upload className="w-3 h-3 text-sky-400" />
+                            <span>{isCustomUpload ? 'Replace' : 'Upload Photo'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={e => {
+                                handleDayPhotoUpload(idx, e.target.files?.[0]);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+
+                          {(isCustomUpload || day.photoPresetId) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDayUpdate(idx, { photoUrl: undefined, photoPresetId: undefined })
+                              }
+                              title="Reset to auto-matched photo"
+                              className="p-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+
+                        {!isCustomUpload && (
+                          <div className="flex items-center gap-1">
+                            <ImageIcon className="w-3 h-3 text-slate-500 shrink-0" />
+                            <select
+                              value={day.photoPresetId || ''}
+                              onChange={e =>
+                                handleDayUpdate(idx, {
+                                  photoPresetId: e.target.value || undefined
+                                })
+                              }
+                              className="w-full bg-slate-900 border border-slate-800 rounded-md px-1.5 py-1 text-[10px] text-slate-300 focus:outline-none focus:border-sky-500"
+                            >
+                              <option value="">Auto ({matchedPreset.label})</option>
+                              {DESTINATION_PHOTO_PRESETS.map(p => (
+                                <option key={p.id} value={p.id}>
+                                  {p.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Day Title & Activities */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                          Day Title (e.g. ARRIVAL IN SRI LANKA - COLOMBO)
+                        </label>
+                        <input
+                          type="text"
+                          value={day.title}
+                          onChange={e => handleDayUpdate(idx, { title: e.target.value })}
+                          placeholder="e.g. ARRIVAL IN SRI LANKA - AIRPORT PICKUP & DAMBULLA"
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                          Activities for this day (One per line)
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={day.acts}
+                          onChange={e => handleDayUpdate(idx, { acts: e.target.value })}
+                          placeholder="08:00 AM: Breakfast at the hotel&#10;09:30 AM: Guided tour of Sigiriya Lion Rock fortress&#10;Optional Activity: Ayurvedic Spa & Massage treatment in evening"
+                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-mono leading-relaxed"
+                        />
+                      </div>
+
+                      {!isLastDay && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                            Overnight Stay Hotel &amp; Location
+                          </label>
+                          <input
+                            type="text"
+                            value={day.stay}
+                            onChange={e =>
+                              handleDayUpdate(idx, { stay: e.target.value, auto: false })
+                            }
+                            placeholder="e.g. Heritance Kandalama, Dambulla"
+                            className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               );
             })}

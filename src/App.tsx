@@ -163,6 +163,7 @@ export default function App() {
     custEmail: '',
     custPhone: '',
     custCountry: '',
+    custNationality: '',
     travelDate: '',
     custNotes: ''
   });
@@ -183,7 +184,12 @@ export default function App() {
     fuelKm: 0,
     fuelAvg: 0,
     fuelPrice: 0,
-    drvDay: 0
+    drvDay: 0,
+    driverRoom: 0,
+    enablePerDay: true,
+    enablePerKm: false,
+    kmRate: 0,
+    pricingMode: 'auto_lowest'
   });
 
   const [guide, setGuide] = useState<GuideDetails>({
@@ -276,6 +282,7 @@ export default function App() {
   const [sharedProposalData, setSharedProposalData] = useState<ShareableQuotationData | null>(null);
 
   const [activeVoucherNight, setActiveVoucherNight] = useState<number | null>(null);
+  const [voucherNotes, setVoucherNotes] = useState<Record<number, string>>({});
   const [activeChecklistQuote, setActiveChecklistQuote] = useState<SavedQuotation | null>(null);
   const [isOverallProfitOpen, setIsOverallProfitOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -823,6 +830,7 @@ export default function App() {
       custEmail: 'alex.wright@voyagetravel.co.uk',
       custPhone: '+44 7911 123456',
       custCountry: 'United Kingdom',
+      custNationality: 'British',
       travelDate: '2026-11-15',
       custNotes: 'Honeymooners. Prefer quiet upper floor rooms, lake/ocean views, vegetarian breakfast.'
     });
@@ -842,7 +850,12 @@ export default function App() {
       fuelKm: 980,
       fuelAvg: 10,
       fuelPrice: 370,
-      drvDay: 3500
+      drvDay: 3500,
+      driverRoom: 2500,
+      enablePerDay: true,
+      enablePerKm: false,
+      kmRate: 0,
+      pricingMode: 'auto_lowest'
     });
 
     setGuide({
@@ -916,6 +929,7 @@ export default function App() {
       custEmail: '',
       custPhone: '',
       custCountry: '',
+      custNationality: '',
       travelDate: '',
       custNotes: ''
     });
@@ -927,7 +941,12 @@ export default function App() {
       fuelKm: 0,
       fuelAvg: 0,
       fuelPrice: 0,
-      drvDay: 0
+      drvDay: 0,
+      driverRoom: 0,
+      enablePerDay: true,
+      enablePerKm: false,
+      kmRate: 0,
+      pricingMode: 'auto_lowest'
     });
     setGuide({
       guideType: '',
@@ -948,6 +967,7 @@ export default function App() {
     setTerms(DEFAULT_TERMS);
     setItinerary({ greeting: '', closing: '', days: [] });
     setVconf({});
+    setVoucherNotes({});
     try {
       localStorage.removeItem('voya_lanka_draft_v2');
     } catch (_) {}
@@ -1062,6 +1082,7 @@ export default function App() {
     if (saved.terms) setTerms(saved.terms);
     if (saved.itinerary) setItinerary(saved.itinerary);
     if (saved.vconf) setVconf(saved.vconf);
+    setVoucherNotes({});
     setActiveChecklistQuote(null);
     setIsSavedModalOpen(false);
     showToast(`Loaded quotation ${saved.id}`);
@@ -1319,7 +1340,7 @@ export default function App() {
   };
 
   // Handler: Export Room Voucher PDF
-  const handleExportVoucher = (nightNumbers: number[], confirmedBy: string) => {
+  const handleExportVoucher = (nightNumbers: number[], confirmedBy: string, specialNote: string) => {
     if (!activeVoucherNight) return;
     try {
       const activeIdx = activeVoucherNight - 1;
@@ -1344,10 +1365,11 @@ export default function App() {
         confirmedBy,
         logo,
         pricing.usdRate || 305,
-        formatGeneratedByLabel(currentUser)
+        formatGeneratedByLabel(currentUser),
+        specialNote
       );
 
-      const filename = `Voya_Lanka_Room_Voucher_Nights_${nightNumbers.join('_')}_${customer.qno || 'Draft'}.pdf`;
+      const filename = `Voya_Lanka_Reservation_Voucher_Nights_${nightNumbers.join('_')}_${customer.qno || 'Draft'}.pdf`;
       downloadBlob(blob, filename);
 
       setVconf(prev => {
@@ -1358,13 +1380,21 @@ export default function App() {
         return updated;
       });
 
+      setVoucherNotes(prev => {
+        const updated = { ...prev };
+        nightNumbers.forEach(n => {
+          updated[n] = specialNote;
+        });
+        return updated;
+      });
+
       setIsVoucherModalOpen(false);
 
       logActivity({
         action: 'EXPORT_VOUCHER',
         entity_type: 'export',
         entity_id: customer.qno,
-        summary: `Generated room voucher for "${hotelRaw}" (Nights: ${nightNumbers.join(', ')} - Confirmed by: ${confirmedBy})`,
+        summary: `Generated reservation voucher for "${hotelRaw}" (Nights: ${nightNumbers.join(', ')} - Confirmed by: ${confirmedBy})`,
         details: {
           hotel: hotelRaw,
           nights: nightNumbers,
@@ -1376,8 +1406,8 @@ export default function App() {
 
       const toastMsg =
         nightNumbers.length > 1
-          ? `Consolidated Voucher (${nightNumbers.length} Nights) downloaded: ${filename}`
-          : `Room Voucher downloaded: ${filename}`;
+          ? `Consolidated Reservation Voucher (${nightNumbers.length} Nights) downloaded: ${filename}`
+          : `Reservation Voucher downloaded: ${filename}`;
 
       showToast(toastMsg);
     } catch (err) {
@@ -1387,7 +1417,7 @@ export default function App() {
   };
 
   // Handler: Export Itinerary PDF
-  const handleExportItineraryPDF = () => {
+  const handleExportItineraryPDF = async () => {
     try {
       showToast('Generating Itinerary PDF...');
       const exportData: QuoteExportData = {
@@ -1404,7 +1434,7 @@ export default function App() {
         logo,
         generatedBy: formatGeneratedByLabel(currentUser)
       };
-      const blob = generateItineraryPDF(itinerary, exportData);
+      const blob = await generateItineraryPDF(itinerary, exportData);
       const filename = `Voya_Lanka_Itinerary_${customer.qno || 'Draft'}.pdf`;
       downloadBlob(blob, filename);
 
@@ -1929,6 +1959,11 @@ export default function App() {
         hotelName={activeNightData.hotelName}
         nightsWithSameHotel={activeNightData.sameHotelNights}
         initialConfirmedBy={activeVoucherNight ? vconf[activeVoucherNight] || '' : ''}
+        initialSpecialNote={
+          activeVoucherNight && voucherNotes[activeVoucherNight] !== undefined
+            ? voucherNotes[activeVoucherNight]
+            : undefined
+        }
         travelDate={customer.travelDate}
         onClose={() => setIsVoucherModalOpen(false)}
         onExport={handleExportVoucher}

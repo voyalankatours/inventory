@@ -133,23 +133,62 @@ export function computePricing(
     }
   }
 
-  // Vehicle cost
-  const veh = days * (Number(transport.vRate) || 0);
+  // Vehicle cost (Per Day Type)
+  const rawVeh = days * (Number(transport.vRate) || 0);
 
-  // Fuel calculation
+  // Fuel calculation (Per Day Type)
   const fuelKm = Number(transport.fuelKm) || 0;
   const fuelAvg = Number(transport.fuelAvg) || 10;
   const fuelPrice = Number(transport.fuelPrice) || 370;
   const fuelLit = fuelAvg > 0 ? fuelKm / fuelAvg : 0;
-  const fuel = fuelLit * fuelPrice;
+  const rawFuel = fuelLit * fuelPrice;
 
-  // Driver total
+  // Per Kilometer vehicle+fuel cost
+  const kmRate = Number(transport.kmRate) || 0;
+  const rawKmCost = fuelKm * kmRate;
+
+  // Driver total (shared across both modes)
   const drv = days * (Number(transport.drvDay) || 0);
+
+  // Driver room total (NIGHT COUNT, not days! shared across both modes)
+  const driverRoom = nightCount * (Number(transport.driverRoom) || 0);
+
+  // Mode totals for verification & lowest-cost matching
+  const perDayTotal = rawVeh + rawFuel + drv + driverRoom;
+  const perKmTotal = rawKmCost + drv + driverRoom;
+
+  const enablePerDay = transport.enablePerDay !== false;
+  const enablePerKm = Boolean(transport.enablePerKm);
+  const pricingMode = transport.pricingMode || 'auto_lowest';
+
+  let activeTransportMode: 'per_day' | 'per_km' = 'per_day';
+  if (enablePerKm && !enablePerDay) {
+    activeTransportMode = 'per_km';
+  } else if (enablePerDay && !enablePerKm) {
+    activeTransportMode = 'per_day';
+  } else if (enablePerDay && enablePerKm) {
+    if (pricingMode === 'per_day') {
+      activeTransportMode = 'per_day';
+    } else if (pricingMode === 'per_km') {
+      activeTransportMode = 'per_km';
+    } else {
+      // Auto-select lowest cost: wait until kmRate > 0 before beating an active Per Day quote
+      if (kmRate > 0) {
+        activeTransportMode = perKmTotal <= perDayTotal ? 'per_km' : 'per_day';
+      } else {
+        activeTransportMode = perDayTotal > 0 ? 'per_day' : 'per_km';
+      }
+    }
+  }
+
+  const veh = activeTransportMode === 'per_day' ? rawVeh : 0;
+  const fuel = activeTransportMode === 'per_day' ? rawFuel : 0;
+  const kmCost = activeTransportMode === 'per_km' ? rawKmCost : 0;
 
   // Guide total
   const guideFeeTotal = days * (Number(guide.guideFee) || 0);
 
-  // Crew room total (NIGHT COUNT, not days!)
+  // Guide room total (NIGHT COUNT, not days!)
   const crew = nightCount * (Number(guide.crewRoom) || 0);
 
   // Tolls & parking
@@ -167,7 +206,7 @@ export function computePricing(
   }
 
   // Subtotal before markup
-  const sub = accom + veh + fuel + drv + guideFeeTotal + crew + toll + oth;
+  const sub = accom + veh + fuel + kmCost + drv + driverRoom + guideFeeTotal + crew + toll + oth;
 
   // Markup
   const mk = sub * ((Number(pricing.markup) || 0) / 100);
@@ -196,7 +235,12 @@ export function computePricing(
     veh,
     fuelLit,
     fuel,
+    kmCost,
+    perDayTotal,
+    perKmTotal,
+    activeTransportMode,
     drv,
+    driverRoom,
     guide: guideFeeTotal,
     crew,
     toll,

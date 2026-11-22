@@ -56,6 +56,7 @@ export interface CustomerDetails {
   custEmail: string;
   custPhone: string;
   custCountry: string;
+  custNationality?: string;
   travelDate: string;
   custNotes: string;
 }
@@ -75,6 +76,11 @@ export interface TransportDetails {
   fuelAvg: number;
   fuelPrice: number;
   drvDay: number;
+  driverRoom?: number;
+  enablePerDay?: boolean;
+  enablePerKm?: boolean;
+  kmRate?: number;
+  pricingMode?: 'auto_lowest' | 'per_day' | 'per_km';
 }
 
 export interface GuideDetails {
@@ -117,6 +123,8 @@ export interface ItineraryDay {
   acts: string;
   stay: string;
   auto?: boolean;
+  photoUrl?: string;
+  photoPresetId?: string;
 }
 
 export interface ItineraryData {
@@ -136,7 +144,12 @@ export interface PricingBreakdown {
   veh: number;
   fuelLit: number;
   fuel: number;
+  kmCost?: number;
+  perDayTotal?: number;
+  perKmTotal?: number;
+  activeTransportMode?: 'per_day' | 'per_km';
   drv: number;
+  driverRoom?: number;
   guide: number;
   crew: number;
   toll: number;

@@ -85,7 +85,8 @@ export async function buildExcelWorkbookBlob(
     ['Customer Name', customer.custName || 'Valued Guest'],
     ['Email', customer.custEmail || 'N/A'],
     ['Phone / WhatsApp', customer.custPhone || 'N/A'],
-    ['Country / Nationality', customer.custCountry || 'N/A'],
+    ['Country', customer.custCountry || 'N/A'],
+    ['Nationality', customer.custNationality || 'N/A'],
     ['Arrival Date', tdObj || 'Flexible'],
     ['Duration', `${days} Days / ${nightsCount} Nights`],
     ['Adults (12+)', ad],
@@ -258,22 +259,37 @@ export async function buildExcelWorkbookBlob(
     'Sum of room rates on Accommodation sheet',
     LKR
   );
-  addCostLine(
-    'Vehicle (LKR)',
-    pricingBreakdown.veh,
-    `${days} days x LKR ${Number(transport.vRate).toLocaleString()}`,
-    LKR
-  );
-  addCostLine(
-    'Fuel (LKR)',
-    pricingBreakdown.fuel,
-    `${transport.fuelKm} km / ${transport.fuelAvg} km/L x LKR ${transport.fuelPrice}`,
-    LKR
-  );
+  if (pricingBreakdown.activeTransportMode === 'per_km') {
+    addCostLine(
+      'Vehicle Cost - Per Kilometer (LKR)',
+      pricingBreakdown.kmCost || 0,
+      `${transport.fuelKm} km x LKR ${Number(transport.kmRate || 0).toLocaleString()} / km`,
+      LKR
+    );
+  } else {
+    addCostLine(
+      'Vehicle (LKR)',
+      pricingBreakdown.veh,
+      `${days} days x LKR ${Number(transport.vRate).toLocaleString()}`,
+      LKR
+    );
+    addCostLine(
+      'Fuel (LKR)',
+      pricingBreakdown.fuel,
+      `${transport.fuelKm} km / ${transport.fuelAvg} km/L x LKR ${transport.fuelPrice}`,
+      LKR
+    );
+  }
   addCostLine(
     'Driver (LKR)',
     pricingBreakdown.drv,
     `${days} days x LKR ${Number(transport.drvDay).toLocaleString()}`,
+    LKR
+  );
+  addCostLine(
+    'Driver Room (LKR)',
+    pricingBreakdown.driverRoom || 0,
+    `${nightsCount} nights x LKR ${Number(transport.driverRoom || 0).toLocaleString()}`,
     LKR
   );
   addCostLine(
@@ -283,7 +299,7 @@ export async function buildExcelWorkbookBlob(
     LKR
   );
   addCostLine(
-    'Guide / Driver Room (LKR)',
+    'Guide Room (LKR)',
     pricingBreakdown.crew,
     `${nightsCount} nights x LKR ${Number(guide.crewRoom).toLocaleString()}`,
     LKR

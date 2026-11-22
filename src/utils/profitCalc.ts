@@ -94,24 +94,37 @@ export function buildQuotedLineItems(
     });
   }
 
-  if (breakdown.veh > 0 || quote.transport?.vehicleType) {
-    items.push({
-      key: 'veh',
-      label: `Vehicle: ${quote.transport?.vehicleType || 'Tour Transport'}`,
-      detail: `${days} day(s) × ${formatLKR(Number(quote.transport?.vRate) || 0)}`,
-      quotedLkr: breakdown.veh,
-      quotedUsd: qRate > 0 ? breakdown.veh / qRate : 0
-    });
-  }
+  if (breakdown.activeTransportMode === 'per_km') {
+    const kmCostAmt = breakdown.kmCost || 0;
+    if (kmCostAmt > 0 || (quote.transport?.fuelKm || 0) > 0) {
+      items.push({
+        key: 'kmCost',
+        label: 'Vehicle (Per Kilometer)',
+        detail: `${quote.transport?.fuelKm || 0} km × ${formatLKR(Number(quote.transport?.kmRate) || 0)}/km`,
+        quotedLkr: kmCostAmt,
+        quotedUsd: qRate > 0 ? kmCostAmt / qRate : 0
+      });
+    }
+  } else {
+    if (breakdown.veh > 0 || quote.transport?.vehicleType) {
+      items.push({
+        key: 'veh',
+        label: `Vehicle: ${quote.transport?.vehicleType || 'Tour Transport'}`,
+        detail: `${days} day(s) × ${formatLKR(Number(quote.transport?.vRate) || 0)}`,
+        quotedLkr: breakdown.veh,
+        quotedUsd: qRate > 0 ? breakdown.veh / qRate : 0
+      });
+    }
 
-  if (breakdown.fuel > 0) {
-    items.push({
-      key: 'fuel',
-      label: 'Fuel Cost',
-      detail: `${quote.transport?.fuelKm || 0} km (${breakdown.fuelLit.toFixed(1)} L @ ${formatLKR(Number(quote.transport?.fuelPrice) || 370)})`,
-      quotedLkr: breakdown.fuel,
-      quotedUsd: qRate > 0 ? breakdown.fuel / qRate : 0
-    });
+    if (breakdown.fuel > 0) {
+      items.push({
+        key: 'fuel',
+        label: 'Fuel Cost',
+        detail: `${quote.transport?.fuelKm || 0} km (${breakdown.fuelLit.toFixed(1)} L @ ${formatLKR(Number(quote.transport?.fuelPrice) || 370)})`,
+        quotedLkr: breakdown.fuel,
+        quotedUsd: qRate > 0 ? breakdown.fuel / qRate : 0
+      });
+    }
   }
 
   if (breakdown.drv > 0) {
@@ -121,6 +134,17 @@ export function buildQuotedLineItems(
       detail: `${days} day(s) × ${formatLKR(Number(quote.transport?.drvDay) || 0)}`,
       quotedLkr: breakdown.drv,
       quotedUsd: qRate > 0 ? breakdown.drv / qRate : 0
+    });
+  }
+
+  if ((breakdown.driverRoom || 0) > 0) {
+    const drvRoomAmt = breakdown.driverRoom || 0;
+    items.push({
+      key: 'driverRoom',
+      label: 'Driver Room',
+      detail: `${nightCount} night(s) × ${formatLKR(Number(quote.transport?.driverRoom) || 0)}`,
+      quotedLkr: drvRoomAmt,
+      quotedUsd: qRate > 0 ? drvRoomAmt / qRate : 0
     });
   }
 
@@ -137,7 +161,7 @@ export function buildQuotedLineItems(
   if (breakdown.crew > 0) {
     items.push({
       key: 'crew',
-      label: 'Crew / Driver Room',
+      label: 'Guide Room',
       detail: `${nightCount} night(s) × ${formatLKR(Number(quote.guide?.crewRoom) || 0)}`,
       quotedLkr: breakdown.crew,
       quotedUsd: qRate > 0 ? breakdown.crew / qRate : 0

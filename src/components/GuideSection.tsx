@@ -35,7 +35,7 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
       <div className="flex items-center gap-2">
         <UserCog className="w-4 h-4 text-sky-400" />
         <h3 className="text-sm font-semibold text-slate-100">
-          Guide Services &amp; Crew Accommodation
+          Guide Services &amp; Guide Room
         </h3>
       </div>
 
@@ -81,7 +81,7 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
           <div className="flex items-center gap-1.5 font-bold text-teal-400">
             <Bed className="w-4 h-4" />
-            <span>Guide or Driver Room (LKR)</span>
+            <span>Guide Room (LKR)</span>
           </div>
           <span className="text-[11px] text-slate-400 italic">
             Rule: calculate NIGHT COUNT, not days
@@ -114,7 +114,7 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
           </div>
 
           <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-right">
-            <span className="block text-[10px] text-slate-400">Total Crew Room Cost</span>
+            <span className="block text-[10px] text-slate-400">Total Guide Room Cost</span>
             <span className="text-sm font-bold text-teal-300">
               {formatLKR(crewTotal)}
             </span>

@@ -201,13 +201,26 @@ export const CustomerSection: React.FC<CustomerSectionProps> = ({
 
         <div>
           <label className="block text-xs font-medium text-slate-400 mb-1">
-            Country / Nationality
+            Country
           </label>
           <input
             type="text"
             value={customer.custCountry}
             placeholder="e.g. United Kingdom"
             onChange={e => onCustomerChange({ custCountry: e.target.value })}
+            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-slate-400 mb-1">
+            Nationality
+          </label>
+          <input
+            type="text"
+            value={customer.custNationality || ''}
+            placeholder="e.g. British"
+            onChange={e => onCustomerChange({ custNationality: e.target.value })}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors"
           />
         </div>
@@ -222,7 +235,7 @@ export const CustomerSection: React.FC<CustomerSectionProps> = ({
           />
         </div>
 
-        <div>
+        <div className="sm:col-span-2 lg:col-span-3">
           <label className="block text-xs font-medium text-slate-400 mb-1">
             Special Remarks / Notes
           </label>

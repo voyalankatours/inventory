@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, CheckSquare, FileCheck, Layers, Square, X } from 'lucide-react';
+import { Building2, CheckSquare, FileCheck, Layers, RotateCcw, Square, X } from 'lucide-react';
+
+export const DEFAULT_VOUCHER_SPECIAL_NOTE =
+  'Special note: Kindly arrange the best available rooms next each other.\nConditions: All extra charges other than the above should be collected from the client directly.';
 
 interface VoucherModalProps {
   isOpen: boolean;
@@ -7,9 +10,10 @@ interface VoucherModalProps {
   hotelName: string;
   nightsWithSameHotel: number[];
   initialConfirmedBy: string;
+  initialSpecialNote?: string;
   travelDate?: string;
   onClose: () => void;
-  onExport: (nightNumbers: number[], confirmedBy: string) => void;
+  onExport: (nightNumbers: number[], confirmedBy: string, specialNote: string) => void;
 }
 
 export const VoucherModal: React.FC<VoucherModalProps> = ({
@@ -18,11 +22,15 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
   hotelName,
   nightsWithSameHotel,
   initialConfirmedBy,
+  initialSpecialNote,
   travelDate,
   onClose,
   onExport
 }) => {
   const [confirmedBy, setConfirmedBy] = useState(initialConfirmedBy);
+  const [specialNote, setSpecialNote] = useState(
+    initialSpecialNote !== undefined ? initialSpecialNote : DEFAULT_VOUCHER_SPECIAL_NOTE
+  );
   const [combineSameHotel, setCombineSameHotel] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -48,10 +56,13 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setConfirmedBy(initialConfirmedBy);
+      setSpecialNote(
+        initialSpecialNote !== undefined ? initialSpecialNote : DEFAULT_VOUCHER_SPECIAL_NOTE
+      );
       setCombineSameHotel(true);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [isOpen, initialConfirmedBy]);
+  }, [isOpen, initialConfirmedBy, initialSpecialNote]);
 
   if (!isOpen || nightNumber === null) return null;
 
@@ -61,7 +72,7 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
     const nightsToInclude = (hasMultipleNights && combineSameHotel)
       ? nightsWithSameHotel
       : [nightNumber];
-    onExport(nightsToInclude, confirmedBy.trim());
+    onExport(nightsToInclude, confirmedBy.trim(), specialNote.trim());
   };
 
   const includedNights = (hasMultipleNights && combineSameHotel)
@@ -76,8 +87,8 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
             <FileCheck className="w-5 h-5 text-emerald-400" />
             <b className="text-slate-100 text-sm">
               {hasMultipleNights && combineSameHotel
-                ? `Export Consolidated Voucher - ${hotelName || 'Hotel'}`
-                : `Export Room Voucher - ${getFormattedDate(nightNumber)}`}
+                ? `Export Consolidated Reservation Voucher - ${hotelName || 'Hotel'}`
+                : `Export Reservation Voucher - ${getFormattedDate(nightNumber)}`}
             </b>
           </div>
           <button
@@ -150,6 +161,31 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
             </p>
           </div>
 
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-medium text-slate-300">
+                Special Note &amp; Conditions (Printed on Voucher)
+              </label>
+              {specialNote !== DEFAULT_VOUCHER_SPECIAL_NOTE && (
+                <button
+                  type="button"
+                  onClick={() => setSpecialNote(DEFAULT_VOUCHER_SPECIAL_NOTE)}
+                  className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300 font-medium transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset Default</span>
+                </button>
+              )}
+            </div>
+            <textarea
+              rows={4}
+              value={specialNote}
+              onChange={e => setSpecialNote(e.target.value)}
+              placeholder="Enter special note and conditions for this reservation voucher..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-sky-500 resize-y"
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
             <button
               type="button"
@@ -166,8 +202,8 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({
               <FileCheck className="w-3.5 h-3.5" />
               <span>
                 {includedNights.length > 1
-                  ? `Export Consolidated Voucher (${includedNights.length} Nights)`
-                  : 'Export Room Voucher'}
+                  ? `Export Reservation Voucher (${includedNights.length} Nights)`
+                  : 'Export Reservation Voucher'}
               </span>
             </button>
           </div>
