@@ -1,21 +1,35 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  CheckSquare,
+  Download,
   FileText,
   Image as ImageIcon,
+  Layers,
   RefreshCw,
   RotateCcw,
   Route,
   Save,
+  Square,
+  Star,
   Upload,
   X
 } from 'lucide-react';
-import { CustomerDetails, ItineraryData, ItineraryDay, NightConfig, PaxDetails } from '../types';
+import {
+  CustomerDetails,
+  ItineraryData,
+  ItineraryDay,
+  NightConfig,
+  PaxDetails,
+  StarCategory
+} from '../types';
 import {
   compressUploadedDayPhoto,
   DESTINATION_PHOTO_PRESETS,
   matchPresetForDay,
   resolveDayPhotoUrl
 } from '../utils/itineraryImages';
+
+export type ItineraryExportSelection = 'CURRENT' | StarCategory;
 
 interface ItineraryModalProps {
   isOpen: boolean;
@@ -27,7 +41,7 @@ interface ItineraryModalProps {
   onItineraryChange: (itinerary: ItineraryData) => void;
   onRefreshOvernightStays: () => void;
   onSaveWithQuotation: () => void;
-  onExportItineraryPDF: () => void;
+  onExportItineraryPDF: (selections: ItineraryExportSelection[]) => void;
 }
 
 export const ItineraryModal: React.FC<ItineraryModalProps> = ({
@@ -41,10 +55,32 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   onSaveWithQuotation,
   onExportItineraryPDF
 }) => {
+  const [isExportPromptOpen, setIsExportPromptOpen] = useState(false);
+  const [selectedCategories, setSelectedCategories] = useState<{
+    '5-Star': boolean;
+    '4-Star': boolean;
+    '3-Star': boolean;
+    CURRENT: boolean;
+  }>({
+    '5-Star': true,
+    '4-Star': false,
+    '3-Star': false,
+    CURRENT: false
+  });
+
   if (!isOpen) return null;
 
   const daysCount = pax.days || 1;
   const nightsCount = Math.max(0, daysCount - 1);
+
+  const allThreeChecked =
+    selectedCategories['5-Star'] &&
+    selectedCategories['4-Star'] &&
+    selectedCategories['3-Star'];
+
+  const activeSelections: ItineraryExportSelection[] = (
+    ['5-Star', '4-Star', '3-Star', 'CURRENT'] as ItineraryExportSelection[]
+  ).filter((k) => selectedCategories[k]);
 
   const getDayDateStr = (dayNum: number): string | null => {
     if (!customer.travelDate) return null;
@@ -104,7 +140,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
             </button>
 
             <button
-              onClick={onExportItineraryPDF}
+              onClick={() => setIsExportPromptOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-700 hover:bg-sky-600 text-white transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -344,6 +380,119 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Star Category Prompt Dialog for Itinerary Download */}
+      {isExportPromptOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-sky-400" />
+                <h4 className="text-sm font-bold text-slate-100">
+                  Select Hotel Category for Itinerary Export
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExportPromptOpen(false)}
+                className="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Choose which hotel category itinerary PDF(s) to download. Selected star categories automatically pick the highest-value hotels matching your tour locations.
+              </p>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedCategories((prev) => ({
+                    ...prev,
+                    '5-Star': !allThreeChecked,
+                    '4-Star': !allThreeChecked,
+                    '3-Star': !allThreeChecked,
+                    CURRENT: false
+                  }))
+                }
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-950/30 hover:bg-amber-950/50 text-amber-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  {allThreeChecked ? (
+                    <CheckSquare className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Square className="w-4 h-4 text-amber-400/70" />
+                  )}
+                  <span>Check All Three (5-Star, 4-Star &amp; 3-Star)</span>
+                </span>
+                <span className="text-[11px] text-amber-300/80">3 PDFs</span>
+              </button>
+
+              <div className="space-y-2">
+                {(
+                  [
+                    { key: '5-Star', label: '5-Star Luxury Hotels', color: 'text-amber-400' },
+                    { key: '4-Star', label: '4-Star Premium Hotels', color: 'text-sky-400' },
+                    { key: '3-Star', label: '3-Star Comfort Hotels', color: 'text-emerald-400' },
+                    {
+                      key: 'CURRENT',
+                      label: 'Current Quotation Hotels (As Configured)',
+                      color: 'text-slate-300'
+                    }
+                  ] as const
+                ).map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950/80 hover:border-slate-700 cursor-pointer select-none"
+                  >
+                    <span className="flex items-center gap-2.5 text-xs font-semibold text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories[item.key]}
+                        onChange={(e) =>
+                          setSelectedCategories((prev) => ({
+                            ...prev,
+                            [item.key]: e.target.checked
+                          }))
+                        }
+                        className="w-4 h-4 rounded border-slate-600 text-sky-500 bg-slate-900 cursor-pointer"
+                      />
+                      <Star className={`w-3.5 h-3.5 ${item.color} fill-current`} />
+                      <span>{item.label}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsExportPromptOpen(false)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={activeSelections.length === 0}
+                  onClick={() => {
+                    setIsExportPromptOpen(false);
+                    onExportItineraryPDF(activeSelections);
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    Download {activeSelections.length > 1 ? `${activeSelections.length} PDFs` : 'Itinerary PDF'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

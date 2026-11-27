@@ -10,7 +10,8 @@ import { CustomerSection } from './components/CustomerSection';
 import { DatabaseBackupModal } from './components/DatabaseBackupModal';
 import { GuideSection } from './components/GuideSection';
 import { Header } from './components/Header';
-import { ItineraryModal } from './components/ItineraryModal';
+import { HotelCategoryOptionsModal, StarCategoryOptionBundle } from './components/HotelCategoryOptionsModal';
+import { ItineraryExportSelection, ItineraryModal } from './components/ItineraryModal';
 import { LoginPage } from './components/LoginPage';
 import { OnlineProposalView } from './components/OnlineProposalView';
 import { OverallProfitModal } from './components/OverallProfitModal';
@@ -28,7 +29,14 @@ import { HotelRatesModal } from './components/HotelRatesModal';
 import { VoucherModal } from './components/VoucherModal';
 import { WhatsAppShareModal } from './components/WhatsAppShareModal';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { calculateRoomRate, HOTEL_RATES_STORAGE_KEY, loadSavedHotelRates, saveHotelRatesToLocal } from './utils/hotelRates';
+import {
+  applyNightsHotelsToItinerary,
+  buildStarCategoryVariant,
+  calculateRoomRate,
+  HOTEL_RATES_STORAGE_KEY,
+  loadSavedHotelRates,
+  saveHotelRatesToLocal
+} from './utils/hotelRates';
 import {
   CloudSyncStatus,
   CompanyDetails,
@@ -48,6 +56,7 @@ import {
   PricingConfig,
   SavedQuotation,
   ShareableQuotationData,
+  StarCategory,
   TermsConfig,
   TransportDetails,
   UserProfile
@@ -88,6 +97,7 @@ import { parseShareableLink } from './utils/shareLink';
 import {
   clearAllSavedQuotes,
   deleteSavedQuote,
+  getAllPartnerHotels,
   getFullDatabaseBackup,
   loadCompanyDetails,
   loadCustomers,
@@ -283,6 +293,11 @@ export default function App() {
 
   const [activeVoucherNight, setActiveVoucherNight] = useState<number | null>(null);
   const [voucherNotes, setVoucherNotes] = useState<Record<number, string>>({});
+  const [isCategoryOptionsOpen, setIsCategoryOptionsOpen] = useState(false);
+  const [voucherOverrideContext, setVoucherOverrideContext] = useState<{
+    nights: NightConfig[];
+    star: StarCategory;
+  } | null>(null);
   const [activeChecklistQuote, setActiveChecklistQuote] = useState<SavedQuotation | null>(null);
   const [isOverallProfitOpen, setIsOverallProfitOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1339,18 +1354,19 @@ export default function App() {
     }
   };
 
-  // Handler: Export Room Voucher PDF
+  // Handler: Export Room Voucher PDF (supports both base quotation and 5/4/3-Star category options)
   const handleExportVoucher = (nightNumbers: number[], confirmedBy: string, specialNote: string) => {
     if (!activeVoucherNight) return;
     try {
+      const sourceNights = voucherOverrideContext ? voucherOverrideContext.nights : nights;
       const activeIdx = activeVoucherNight - 1;
-      const targetNight = nights[activeIdx];
+      const targetNight = sourceNights[activeIdx];
       const activeRoom = targetNight?.rooms?.[0];
       const hotelRaw = activeRoom ? activeRoom.hotel : 'Hotel Partner';
 
       const voucherNightsData: VoucherNightData[] = nightNumbers.map(num => ({
         nightNumber: num,
-        rooms: nights[num - 1]?.rooms || []
+        rooms: sourceNights[num - 1]?.rooms || []
       }));
 
       const totalNightsCount = Math.max(0, pax.days - 1);
@@ -1369,34 +1385,39 @@ export default function App() {
         specialNote
       );
 
-      const filename = `Voya_Lanka_Reservation_Voucher_Nights_${nightNumbers.join('_')}_${customer.qno || 'Draft'}.pdf`;
+      const starTag = voucherOverrideContext ? `_${voucherOverrideContext.star}` : '';
+      const filename = `Voya_Lanka_Reservation_Voucher${starTag}_Nights_${nightNumbers.join('_')}_${customer.qno || 'Draft'}.pdf`;
       downloadBlob(blob, filename);
 
-      setVconf(prev => {
-        const updated = { ...prev };
-        nightNumbers.forEach(n => {
-          updated[n] = confirmedBy;
+      if (!voucherOverrideContext) {
+        setVconf(prev => {
+          const updated = { ...prev };
+          nightNumbers.forEach(n => {
+            updated[n] = confirmedBy;
+          });
+          return updated;
         });
-        return updated;
-      });
 
-      setVoucherNotes(prev => {
-        const updated = { ...prev };
-        nightNumbers.forEach(n => {
-          updated[n] = specialNote;
+        setVoucherNotes(prev => {
+          const updated = { ...prev };
+          nightNumbers.forEach(n => {
+            updated[n] = specialNote;
+          });
+          return updated;
         });
-        return updated;
-      });
+      }
 
       setIsVoucherModalOpen(false);
+      setVoucherOverrideContext(null);
 
       logActivity({
         action: 'EXPORT_VOUCHER',
         entity_type: 'export',
         entity_id: customer.qno,
-        summary: `Generated reservation voucher for "${hotelRaw}" (Nights: ${nightNumbers.join(', ')} - Confirmed by: ${confirmedBy})`,
+        summary: `Generated${voucherOverrideContext ? ` (${voucherOverrideContext.star} option)` : ''} reservation voucher for "${hotelRaw}" (Nights: ${nightNumbers.join(', ')} - Confirmed by: ${confirmedBy})`,
         details: {
           hotel: hotelRaw,
+          star_option: voucherOverrideContext?.star || 'base',
           nights: nightNumbers,
           confirmed_by: confirmedBy,
           quotation_id: customer.qno
@@ -1416,38 +1437,134 @@ export default function App() {
     }
   };
 
-  // Handler: Export Itinerary PDF
-  const handleExportItineraryPDF = async () => {
+  // Handler: Export Selected 5-Star / 4-Star / 3-Star Quotation PDFs
+  const handleExportSelectedCategoryQuotations = async (selected: StarCategoryOptionBundle[]) => {
+    if (!selected.length) return;
     try {
-      showToast('Generating Itinerary PDF...');
-      const exportData: QuoteExportData = {
-        customer,
-        pax,
-        nights,
-        transport,
-        guide,
-        pricing,
-        others,
-        terms,
-        pricingBreakdown: breakdown,
-        company,
-        logo,
-        generatedBy: formatGeneratedByLabel(currentUser)
-      };
-      const blob = await generateItineraryPDF(itinerary, exportData);
-      const filename = `Voya_Lanka_Itinerary_${customer.qno || 'Draft'}.pdf`;
-      downloadBlob(blob, filename);
+      showToast(`Exporting ${selected.length} category quotation PDF(s)...`);
+      for (let i = 0; i < selected.length; i++) {
+        const bundle = selected[i];
+        const exportData: QuoteExportData = {
+          customer,
+          pax,
+          nights: bundle.variant.nights,
+          transport,
+          guide,
+          pricing,
+          others,
+          terms,
+          pricingBreakdown: bundle.pricingBreakdown,
+          company,
+          logo,
+          generatedBy: formatGeneratedByLabel(currentUser),
+          starCategoryLabel: bundle.variant.targetCategoryLabel
+        };
+        const blob = generateQuotationPDF(exportData);
+        const filename = `Voya_Lanka_Quotation_${customer.qno || 'Draft'}_${bundle.star}.pdf`;
+        downloadBlob(blob, filename);
+        if (i < selected.length - 1) {
+          await new Promise(res => setTimeout(res, 220));
+        }
+      }
 
       logActivity({
         action: 'EXPORT_PDF',
         entity_type: 'export',
         entity_id: customer.qno,
-        summary: `Exported tour itinerary PDF for ${customer.qno || 'Draft'} (${itinerary.days.length} days)`,
-        details: { quotation_id: customer.qno, days_count: itinerary.days.length, filename },
+        summary: `Exported category quotation PDFs (${selected.map(s => s.star).join(', ')}) for ${customer.qno || 'Draft'}`,
+        details: { quotation_id: customer.qno, categories: selected.map(s => s.star) },
         user: currentUser
       });
 
-      showToast('Tour Itinerary PDF saved!');
+      showToast(`Downloaded ${selected.length} quotation PDF(s): ${selected.map(s => s.star).join(', ')}`);
+    } catch (err) {
+      console.error('Category quotation export error:', err);
+      showToast('Could not generate category quotation PDF(s).');
+    }
+  };
+
+  // Handler: Load Preferred Star Category Option into active quotation
+  const handleLoadPreferredCategoryOption = (bundle: StarCategoryOptionBundle) => {
+    setNights(bundle.variant.nights);
+    setItinerary(prev => applyNightsHotelsToItinerary(prev, bundle.variant.nights));
+    setIsCategoryOptionsOpen(false);
+    showToast(`Loaded ${bundle.variant.targetCategoryLabel} hotels & rates as preferred quotation!`);
+  };
+
+  // Handler: Export Itinerary PDF (supports 5-Star, 4-Star, 3-Star, or Current Quotation)
+  const handleExportItineraryPDF = async (selections: ItineraryExportSelection[]) => {
+    const targets: ItineraryExportSelection[] =
+      selections && selections.length > 0 ? selections : ['CURRENT'];
+    const partnerHotels = getAllPartnerHotels();
+
+    try {
+      showToast(
+        targets.length > 1
+          ? `Generating ${targets.length} Itinerary PDFs...`
+          : 'Generating Itinerary PDF...'
+      );
+
+      for (let i = 0; i < targets.length; i++) {
+        const sel = targets[i];
+        let targetItinerary = itinerary;
+        let targetNights = nights;
+        let targetStarLabel: string | undefined;
+        let filenameSuffix = '';
+
+        if (sel !== 'CURRENT') {
+          const variant = buildStarCategoryVariant(
+            nights,
+            sel,
+            hotelRateCards,
+            partnerHotels,
+            customer.travelDate,
+            pricing.usdRate || 305
+          );
+          targetNights = variant.nights;
+          targetItinerary = applyNightsHotelsToItinerary(itinerary, variant.nights);
+          targetStarLabel = variant.targetCategoryLabel;
+          filenameSuffix = `_${sel}`;
+        }
+
+        const exportData: QuoteExportData = {
+          customer,
+          pax,
+          nights: targetNights,
+          transport,
+          guide,
+          pricing,
+          others,
+          terms,
+          pricingBreakdown: breakdown,
+          company,
+          logo,
+          generatedBy: formatGeneratedByLabel(currentUser),
+          starCategoryLabel: targetStarLabel
+        };
+
+        const blob = await generateItineraryPDF(targetItinerary, exportData);
+        const filename = `Voya_Lanka_Itinerary_${customer.qno || 'Draft'}${filenameSuffix}.pdf`;
+        downloadBlob(blob, filename);
+
+        if (i < targets.length - 1) {
+          await new Promise(res => setTimeout(res, 220));
+        }
+      }
+
+      logActivity({
+        action: 'EXPORT_PDF',
+        entity_type: 'export',
+        entity_id: customer.qno,
+        summary: `Exported tour itinerary PDF (${targets.join(', ')}) for ${customer.qno || 'Draft'}`,
+        details: { quotation_id: customer.qno, days_count: itinerary.days.length, options: targets },
+        user: currentUser
+      });
+
+      showToast(
+        targets.length > 1
+          ? `Downloaded ${targets.length} Tour Itinerary PDFs (${targets.join(', ')})!`
+          : 'Tour Itinerary PDF saved!'
+      );
     } catch (err) {
       console.error('Itinerary PDF error:', err);
       showToast('Could not generate Itinerary PDF.');
@@ -1465,16 +1582,17 @@ export default function App() {
     showToast('Standard terms restored.');
   };
 
-  // Compute active night data for Room Voucher modal
+  // Compute active night data for Room Voucher modal (respects active category option override)
   const activeNightData = useMemo(() => {
     if (!activeVoucherNight) return { hotelName: '', sameHotelNights: [] as number[] };
+    const sourceNights = voucherOverrideContext ? voucherOverrideContext.nights : nights;
     const activeIdx = activeVoucherNight - 1;
-    const targetNight = nights[activeIdx];
+    const targetNight = sourceNights[activeIdx];
     const activeRoom = targetNight?.rooms?.[0];
     const hotelName = activeRoom ? activeRoom.hotel : '';
 
     const sameHotelNights: number[] = [];
-    nights.forEach(n => {
+    sourceNights.forEach(n => {
       const r = n.rooms[0];
       if (r && r.hotel.trim().toLowerCase() === hotelName.trim().toLowerCase()) {
         sameHotelNights.push(n.nightNumber);
@@ -1482,7 +1600,7 @@ export default function App() {
     });
 
     return { hotelName, sameHotelNights };
-  }, [activeVoucherNight, nights]);
+  }, [activeVoucherNight, nights, voucherOverrideContext]);
 
   // If viewing online client proposal via shared link
   if (sharedProposalData) {
@@ -1656,6 +1774,7 @@ export default function App() {
             onOpenRateCardsModal={() => setIsHotelRatesModalOpen(true)}
             onNightsChange={handleNightsChange}
             onOpenVoucher={nightNum => {
+              setVoucherOverrideContext(null);
               setActiveVoucherNight(nightNum);
               setIsVoucherModalOpen(true);
             }}
@@ -1721,6 +1840,7 @@ export default function App() {
             onExportExcel={handleExportExcel}
             onShareWhatsApp={() => setIsWhatsAppModalOpen(true)}
             onPreviewOnlineProposal={() => setIsPreviewProposalOpen(true)}
+            onOpenCategoryOptions={() => setIsCategoryOptionsOpen(true)}
           />
         </div>
       </main>
@@ -1953,19 +2073,47 @@ export default function App() {
         onExportItineraryPDF={handleExportItineraryPDF}
       />
 
+      <HotelCategoryOptionsModal
+        isOpen={isCategoryOptionsOpen}
+        customer={customer}
+        pax={pax}
+        nights={nights}
+        transport={transport}
+        guide={guide}
+        pricing={pricing}
+        others={others}
+        rateCards={hotelRateCards}
+        onClose={() => setIsCategoryOptionsOpen(false)}
+        onExportSelectedQuotations={handleExportSelectedCategoryQuotations}
+        onOpenVariantVoucher={(star, variantNights, nightNumber) => {
+          setVoucherOverrideContext({ nights: variantNights, star });
+          setActiveVoucherNight(nightNumber);
+          setIsVoucherModalOpen(true);
+        }}
+        onLoadPreferredOption={handleLoadPreferredCategoryOption}
+        onOpenHotelRatesModal={() => setIsHotelRatesModalOpen(true)}
+      />
+
       <VoucherModal
         isOpen={isVoucherModalOpen}
         nightNumber={activeVoucherNight}
         hotelName={activeNightData.hotelName}
         nightsWithSameHotel={activeNightData.sameHotelNights}
-        initialConfirmedBy={activeVoucherNight ? vconf[activeVoucherNight] || '' : ''}
+        initialConfirmedBy={
+          !voucherOverrideContext && activeVoucherNight ? vconf[activeVoucherNight] || '' : ''
+        }
         initialSpecialNote={
-          activeVoucherNight && voucherNotes[activeVoucherNight] !== undefined
+          !voucherOverrideContext &&
+          activeVoucherNight &&
+          voucherNotes[activeVoucherNight] !== undefined
             ? voucherNotes[activeVoucherNight]
             : undefined
         }
         travelDate={customer.travelDate}
-        onClose={() => setIsVoucherModalOpen(false)}
+        onClose={() => {
+          setIsVoucherModalOpen(false);
+          setVoucherOverrideContext(null);
+        }}
         onExport={handleExportVoucher}
       />
 

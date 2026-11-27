@@ -316,10 +316,13 @@ export const ROOM_VIEWS = [
   "Lagoon View"
 ];
 
+export type StarCategory = '5-Star' | '4-Star' | '3-Star';
+
 export interface HotelRateCard {
   id: string;
   hotelName: string;
   hotelCategory?: string;
+  location?: string;
   validFrom?: string; // YYYY-MM-DD
   validTo?: string;   // YYYY-MM-DD
   validDateRangeStr?: string; // e.g. "01.11.2026-11.11.2026"
@@ -340,7 +343,7 @@ export interface CalculatedHotelRate {
   totalLkr: number;
   breakdown: {
     bed: { name: string; rate: number };
-    meal: { name: string; rate: number };
+    meal: { name: string; rate: number; unitRate?: number; multiplier?: number };
     category: { name: string; rate: number };
     view: { name: string; rate: number };
   };

@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
+  Layers,
   MessageCircle,
   Percent,
   Printer,
@@ -25,6 +26,7 @@ interface PricingSidebarProps {
   onExportExcel: () => void;
   onShareWhatsApp?: () => void;
   onPreviewOnlineProposal?: () => void;
+  onOpenCategoryOptions?: () => void;
 }
 
 export const PricingSidebar: React.FC<PricingSidebarProps> = ({
@@ -37,7 +39,8 @@ export const PricingSidebar: React.FC<PricingSidebarProps> = ({
   onPrintQuote,
   onExportExcel,
   onShareWhatsApp,
-  onPreviewOnlineProposal
+  onPreviewOnlineProposal,
+  onOpenCategoryOptions
 }) => {
   const costRows: [string, number][] = [
     ['Accommodation & Meals Total', breakdown.accom],
@@ -337,6 +340,17 @@ export const PricingSidebar: React.FC<PricingSidebarProps> = ({
             <FileText className="w-4 h-4" />
             <span>Download Quotation PDF</span>
           </button>
+
+          {onOpenCategoryOptions && (
+            <button
+              type="button"
+              onClick={onOpenCategoryOptions}
+              className="w-full py-2.5 px-4 bg-amber-950/70 hover:bg-amber-900/80 border border-amber-600/60 text-amber-200 font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-amber-400" />
+              <span>Hotel Category Options (5/4/3-Star)</span>
+            </button>
+          )}
 
           <button
             type="button"

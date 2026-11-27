@@ -133,6 +133,7 @@ export interface QuoteExportData {
   company: CompanyDetails;
   logo: LogoData | null;
   generatedBy?: string;
+  starCategoryLabel?: string;
 }
 
 export function generateQuotationPDF(data: QuoteExportData): Blob {
@@ -209,7 +210,10 @@ export function generateQuotationPDF(data: QuoteExportData): Blob {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(15, 23, 42);
-  doc.text('QUOTATION', W / 2, y + 66, { align: 'center' });
+  const quoteHeading = data.starCategoryLabel
+    ? `QUOTATION — ${data.starCategoryLabel.toUpperCase()}`
+    : 'QUOTATION';
+  doc.text(quoteHeading, W / 2, y + 66, { align: 'center' });
 
   // Company, Customer & Travel Info
   const coLines = [
@@ -1068,31 +1072,56 @@ export async function generateItineraryPDF(
     doc.rect(0, 0, W, heroH, 'F');
   }
 
-  // Hero Headline (top-left)
+  // --- TOP-LEFT COMPANY LOGO + HERO HEADLINE ---
+  let headlineX = m;
+  if (logo && logo.data) {
+    try {
+      const lw0 = logo.w || 200;
+      const lh0 = logo.h || 80;
+      const maxTopLogoH = 46;
+      const maxTopLogoW = 68;
+      const scale = Math.min(maxTopLogoW / lw0, maxTopLogoH / lh0);
+      const lw = lw0 * scale;
+      const lh = lh0 * scale;
+      const fmt = logo.data.includes('image/png')
+        ? 'PNG'
+        : logo.data.includes('image/webp')
+        ? 'WEBP'
+        : 'JPEG';
+      const logoY = 12 + (maxTopLogoH - lh) / 2;
+      doc.addImage(logo.data, fmt, m, logoY, lw, lh);
+      headlineX = m + lw + 12;
+    } catch (e) {
+      console.warn('Could not draw top-left itinerary logo:', e);
+    }
+  }
+
+  // Hero Headline beside top-left logo
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(26);
+  doc.setFontSize(24);
   doc.setTextColor(11, 79, 138);
-  doc.text('SRI LANKA', m, 36);
+  doc.text('SRI LANKA', headlineX, 34);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
+  doc.setFontSize(15.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('TOUR ITINERARY', m + 4, 56);
+  doc.text('TOUR ITINERARY', headlineX + 2, 53);
 
   // Golden yellow brush accent arc under TOUR ITINERARY
   doc.setDrawColor(234, 179, 8);
-  doc.setLineWidth(3.2);
-  doc.lines([[85, -3, 145, -2, 185, 2]], m + 4, 62, [1, 1], 'S');
+  doc.setLineWidth(3);
+  doc.lines([[75, -3, 130, -2, 165, 2]], headlineX + 2, 59, [1, 1], 'S');
 
-  // Navy duration pill badge
-  const pillText = `${daysCount} Days / ${nightsCount} Nights  \u2022  Discover the Beauty of Sri Lanka`;
+  // Navy duration badge
+  const tierSuffix = data.starCategoryLabel ? `  \u2022  ${data.starCategoryLabel}` : '';
+  const pillText = `${daysCount} Days / ${nightsCount} Nights${tierSuffix}  \u2022  Discover Sri Lanka`;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  const pillW = Math.min(CW * 0.56, Math.max(210, doc.getTextWidth(pillText) + 22));
+  doc.setFontSize(8.2);
+  const pillW = Math.min(265, Math.max(195, doc.getTextWidth(pillText) + 20));
   doc.setFillColor(11, 59, 94);
-  doc.roundedRect(m, 70, pillW, 19, 9.5, 9.5, 'F');
+  doc.roundedRect(headlineX, 68, pillW, 18.5, 9.25, 9.25, 'F');
   doc.setTextColor(255, 255, 255);
-  doc.text(pillText, m + pillW / 2, 82.5, { align: 'center' });
+  doc.text(pillText, headlineX + pillW / 2, 80, { align: 'center' });
 
   // Date helper
   const getDayDateObj = (dayNum: number): Date | null => {
@@ -1542,12 +1571,12 @@ export async function generateItineraryPDF(
     y = (doc as any).lastAutoTable.finalY + 12;
   }
 
-  // --- CLOSING, SIGN-OFF & COMPANY LOGO ---
+  // --- CLOSING & SIGN-OFF (Logo already displayed cleanly at top-left) ---
   const closingText = (itinerary.closing || '').trim();
   const closingLines = closingText
-    ? (doc.splitTextToSize(closingText, CW - 125) as string[])
+    ? (doc.splitTextToSize(closingText, CW) as string[])
     : [];
-  const closingBlockH = Math.max(70, 56 + closingLines.length * 10);
+  const closingBlockH = Math.max(66, 54 + closingLines.length * 10);
 
   if (y + closingBlockH > PAGE_SAFE_BOTTOM) {
     startNewBrochurePage();
@@ -1588,27 +1617,6 @@ export async function generateItineraryPDF(
   doc.setFontSize(9.5);
   doc.setTextColor(3, 67, 90);
   doc.text(LEGAL_NAME.toUpperCase(), m, y);
-
-  // Company logo bottom-right above wave
-  if (logo && logo.data) {
-    try {
-      const lw0 = logo.w || 200;
-      const lh0 = logo.h || 80;
-      const maxLogoH = 54;
-      const maxLogoW = 110;
-      const scale = Math.min(maxLogoW / lw0, maxLogoH / lh0);
-      const lw = lw0 * scale;
-      const lh = lh0 * scale;
-      const fmt = logo.data.includes('image/png')
-        ? 'PNG'
-        : logo.data.includes('image/webp')
-        ? 'WEBP'
-        : 'JPEG';
-      doc.addImage(logo.data, fmt, W - m - lw, Math.max(36, y - lh + 4), lw, lh);
-    } catch (e) {
-      console.warn('Could not draw bottom-right itinerary logo:', e);
-    }
-  }
 
   // --- CURVED WAVE FOOTER & WATERMARK ON EVERY PAGE ---
   const totalPages = doc.getNumberOfPages();
